@@ -1,0 +1,20 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    volumes:
+      - estrellaguia_data:/app/data
+    environment:
+      - PORT=8000
+      - DATABASE_URL=sqlite:////app/data/estrellaguia.db
+      - SECRET_KEY=${SECRET_KEY:-cambia-esta-clave-secreta-en-produccion}
+      - ADMIN_INIT_EMAIL=${ADMIN_INIT_EMAIL:-admin@estrellaguia.mx}
+      - ADMIN_INIT_PASSWORD=${ADMIN_INIT_PASSWORD:-EstrellaGuia2026!}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+    restart: unless-stopped
+
+volumes:
+  estrellaguia_data:
