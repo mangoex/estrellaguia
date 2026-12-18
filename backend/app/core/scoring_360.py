@@ -72,6 +72,7 @@ def build_360_report(
     strength_threshold = float(report_config.get("strength_threshold", 4.0))
     development_min = float(report_config.get("development_min", 3.5))
     gap_threshold = float(report_config.get("gap_threshold", 0.5))
+    min_role_responses = int(report_config.get("min_role_responses", 2))
 
     scale_config = template.scale_config or {}
     allowed_roles = scale_config.get(
@@ -117,6 +118,17 @@ def build_360_report(
                     if not anonymize_individual:
                         entry["response_id"] = resp.id
                     comments_grouped[qid].append(entry)
+
+    masked_roles = (
+        {r for r in ("par", "colaborador") if 0 < role_counts.get(r, 0) < min_role_responses}
+        if anonymize_individual
+        else set()
+    )
+    if masked_roles:
+        for entries in comments_grouped.values():
+            for entry in entries:
+                if entry.get("role") in masked_roles:
+                    entry["role"] = "externo"
 
     ordered_comps = list(dimensions)
     for c in comp_role_vals:
@@ -169,13 +181,18 @@ def build_360_report(
         if overall_avg is not None:
             all_overall_avgs.append(overall_avg)
 
+        display_role_avgs = {
+            r: (None if r in masked_roles else v)
+            for r, v in role_avgs.items()
+        }
+
         competency_scores.append(
             {
                 "competency": comp,
                 "self_avg": self_avg,
                 "external_avg": external_avg,
                 "overall_avg": overall_avg,
-                "role_averages": role_avgs,
+                "role_averages": display_role_avgs,
                 "classification": classification,
             }
         )
@@ -194,7 +211,7 @@ def build_360_report(
         competency_role_heatmap.append(
             {
                 "competency": comp,
-                "roles": role_avgs,
+                "roles": display_role_avgs,
                 "external_avg": external_avg,
                 "classification": classification,
             }

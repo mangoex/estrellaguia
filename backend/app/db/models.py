@@ -41,6 +41,7 @@ class User(Base):
     role = Column(String(30), nullable=False, default="evaluador")  # "admin" | "evaluador"
     area = Column(String(150), nullable=True, default="")
     position = Column(String(150), nullable=True, default="")
+    hierarchy_level = Column(String(50), nullable=True, default="")
     manager_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     is_active = Column(Boolean, nullable=False, default=True)
     created_at = Column(DateTime, nullable=False, default=_utcnow)
@@ -100,11 +101,31 @@ class EvaluationTarget(Base):
 
     campaign = relationship("SurveyCampaign", back_populates="targets")
     evaluated_user = relationship("User")
+    assignments = relationship(
+        "EvaluationAssignment",
+        back_populates="target",
+        cascade="all, delete-orphan",
+    )
     responses = relationship(
         "SurveyResponse",
         back_populates="target",
         cascade="all, delete-orphan",
     )
+
+
+class EvaluationAssignment(Base):
+    __tablename__ = "evaluation_assignments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    target_id = Column(Integer, ForeignKey("evaluation_targets.id", ondelete="CASCADE"), nullable=False, index=True)
+    evaluator_user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    evaluator_role = Column(String(40), nullable=False)  # auto, jefe, par, colaborador
+    link_hash = Column(String(64), unique=True, index=True, nullable=False)
+    used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=_utcnow)
+
+    target = relationship("EvaluationTarget", back_populates="assignments")
+    evaluator_user = relationship("User")
 
 
 class SurveyResponse(Base):
@@ -113,6 +134,7 @@ class SurveyResponse(Base):
     id = Column(Integer, primary_key=True, index=True)
     campaign_id = Column(Integer, ForeignKey("survey_campaigns.id", ondelete="CASCADE"), nullable=False, index=True)
     target_id = Column(Integer, ForeignKey("evaluation_targets.id", ondelete="CASCADE"), nullable=True, index=True)
+    assignment_id = Column(Integer, ForeignKey("evaluation_assignments.id", ondelete="SET NULL"), nullable=True, index=True)
     respondent_area = Column(String(150), nullable=True, default="")
     respondent_position = Column(String(150), nullable=True, default="")
     evaluator_role = Column(String(40), nullable=True, default="")  # auto, jefe, par, colaborador

@@ -14,6 +14,7 @@ import Sidebar from "../components/Sidebar";
 import ThemeToggle from "../components/ThemeToggle";
 import QrModal from "../components/QrModal";
 import { formatDateEsMx } from "../utils/reportPeriod";
+import { ROLE_LABELS } from "../utils/classification";
 
 export default function CampaignManager() {
   const [campaigns, setCampaigns] = useState([]);
@@ -35,6 +36,18 @@ export default function CampaignManager() {
   const [saving, setSaving] = useState(false);
 
   const [qrState, setQrState] = useState({ isOpen: false, url: "", title: "", subtitle: "" });
+  const [assignModal, setAssignModal] = useState({
+    open: false,
+    loading: false,
+    saving: false,
+    campaign: null,
+    target: null,
+    allowedRoles: [],
+    assignments: [],
+    suggestions: [],
+    newUserId: "",
+    newRole: "par",
+  });
 
   const loadAll = async () => {
     setLoading(true);
@@ -156,6 +169,91 @@ export default function CampaignManager() {
       setError(err.response?.data?.detail || "Error al importar respuestas históricas.");
     } finally {
       e.target.value = "";
+    }
+  };
+
+  const refreshAssignments = async (camp, target) => {
+    const res = await api.get(`/api/campaigns/${camp.id}/targets/${target.id}/assignments`);
+    setAssignModal((m) => ({
+      ...m,
+      loading: false,
+      target: res.data.target || target,
+      allowedRoles: res.data.allowed_roles || [],
+      assignments: res.data.assignments || [],
+      suggestions: res.data.suggestions || [],
+      newRole: (res.data.allowed_roles || ["par"])[0] || "par",
+    }));
+  };
+
+  const openAssignmentsModal = async (camp, target) => {
+    setAssignModal({
+      open: true,
+      loading: true,
+      saving: false,
+      campaign: camp,
+      target,
+      allowedRoles: [],
+      assignments: [],
+      suggestions: [],
+      newUserId: "",
+      newRole: "par",
+    });
+    try {
+      await refreshAssignments(camp, target);
+    } catch (err) {
+      setError(err.response?.data?.detail || "No se pudieron cargar las asignaciones.");
+      setAssignModal((m) => ({ ...m, open: false, loading: false }));
+    }
+  };
+
+  const handleApplySuggestions = async () => {
+    const { campaign, target, suggestions } = assignModal;
+    if (!campaign || !target || !suggestions.length) return;
+    setAssignModal((m) => ({ ...m, saving: true }));
+    try {
+      await api.post(`/api/campaigns/${campaign.id}/targets/${target.id}/assignments`, {
+        assignments: suggestions.map((s) => ({
+          evaluator_user_id: s.evaluator_user_id,
+          evaluator_role: s.evaluator_role,
+        })),
+      });
+      await refreshAssignments(campaign, target);
+      await loadAll();
+    } catch (err) {
+      setError(err.response?.data?.detail || "No se pudieron aplicar las sugerencias.");
+    } finally {
+      setAssignModal((m) => ({ ...m, saving: false }));
+    }
+  };
+
+  const handleAddSingleAssignment = async (e) => {
+    e.preventDefault();
+    const { campaign, target, newUserId, newRole } = assignModal;
+    if (!campaign || !target || !newUserId) return;
+    setAssignModal((m) => ({ ...m, saving: true }));
+    try {
+      await api.post(`/api/campaigns/${campaign.id}/targets/${target.id}/assignments`, {
+        assignments: [{ evaluator_user_id: Number(newUserId), evaluator_role: newRole }],
+      });
+      setAssignModal((m) => ({ ...m, newUserId: "" }));
+      await refreshAssignments(campaign, target);
+      await loadAll();
+    } catch (err) {
+      setError(err.response?.data?.detail || "No se pudo agregar el evaluador.");
+    } finally {
+      setAssignModal((m) => ({ ...m, saving: false }));
+    }
+  };
+
+  const handleDeleteAssignment = async (assignmentId) => {
+    const { campaign, target } = assignModal;
+    if (!campaign || !target) return;
+    try {
+      await api.delete(`/api/campaigns/${campaign.id}/targets/${target.id}/assignments/${assignmentId}`);
+      await refreshAssignments(campaign, target);
+      await loadAll();
+    } catch (err) {
+      setError(err.response?.data?.detail || "No se pudo eliminar la asignación.");
     }
   };
 
@@ -307,14 +405,27 @@ export default function CampaignManager() {
                           ) : (
                             targets.map((t) => (
                               <tr key={t.id}>
-                                <td style={{ fontWeight: 600 }}>{t.user_name || t.name || `Usuario #${t.user_id}`}</td>
-                                <td>{[t.area, t.position].filter(Boolean).join(" · ") || "—"}</td>
+                                <td style={{ fontWeight: 600 }}>{t.evaluated_name || t.user_name || t.name || `Usuario #${t.evaluated_user_id || t.user_id}`}</td>
+                                <td>{[t.evaluated_area || t.area, t.position].filter(Boolean).join(" · ") || "—"}</td>
                                 <td style={{ textAlign: "center" }}>
                                   <span className="badge badge-neutral">
                                     {t.response_count ?? t.total_responses ?? 0}
                                   </span>
+                                  {t.assignments_count > 0 && (
+                                    <span className="badge badge-info" style={{ marginLeft: 6 }}>
+                                      {t.assignments_completed ?? 0}/{t.assignments_count} asignados
+                                    </span>
+                                  )}
                                 </td>
                                 <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                                  <button
+                                    type="button"
+                                    className="btn btn-secondary btn-sm"
+                                    style={{ marginRight: 6 }}
+                                    onClick={() => openAssignmentsModal(camp, t)}
+                                  >
+                                    <Users size={13} /> Evaluadores
+                                  </button>
                                   <button
                                     type="button"
                                     className="btn btn-secondary btn-sm"
@@ -330,7 +441,7 @@ export default function CampaignManager() {
                                       setQrState({
                                         isOpen: true,
                                         url: buildSurveyUrl(t.link_hash),
-                                        title: `${t.user_name || t.name}`,
+                                        title: `${t.evaluated_name || t.user_name || t.name}`,
                                         subtitle: camp.title,
                                       })
                                     }
@@ -452,6 +563,177 @@ export default function CampaignManager() {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {/* Assignments Modal (Option A) */}
+        {assignModal.open && (
+          <div className="modal-overlay" onClick={() => setAssignModal((m) => ({ ...m, open: false }))}>
+            <div className="modal-box" style={{ maxWidth: 740 }} onClick={(e) => e.stopPropagation()}>
+              <div className="modal-header">
+                <div>
+                  <h3 style={{ fontSize: 17, fontWeight: 700 }}>
+                    Evaluadores asignados — {assignModal.target?.evaluated_name}
+                  </h3>
+                  <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+                    {assignModal.campaign?.title} · Enlaces individuales de un solo uso con rol fijo
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setAssignModal((m) => ({ ...m, open: false }))}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              {assignModal.loading ? (
+                <div className="empty-state">Cargando asignaciones y sugerencias…</div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                  {assignModal.suggestions.length > 0 && (
+                    <div
+                      style={{
+                        padding: 12,
+                        borderRadius: 10,
+                        background: "color-mix(in srgb, var(--color-primary) 8%, transparent)",
+                        border: "1px solid color-mix(in srgb, var(--color-primary) 24%, transparent)",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 12,
+                      }}
+                    >
+                      <div style={{ fontSize: 13 }}>
+                        <strong>{assignModal.suggestions.length} sugerencias</strong> detectadas por organigrama y nivel jerárquico (auto, jefe, pares, colaboradores).
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={assignModal.saving}
+                        onClick={handleApplySuggestions}
+                      >
+                        <Plus size={13} /> Aplicar sugerencias
+                      </button>
+                    </div>
+                  )}
+
+                  <form onSubmit={handleAddSingleAssignment} style={{ display: "grid", gridTemplateColumns: "2fr 1fr auto", gap: 8, alignItems: "end" }}>
+                    <div>
+                      <label className="field-label">Agregar evaluador</label>
+                      <select
+                        value={assignModal.newUserId}
+                        onChange={(e) => setAssignModal((m) => ({ ...m, newUserId: e.target.value }))}
+                        required
+                      >
+                        <option value="">Selecciona usuario…</option>
+                        {users
+                          .filter((u) => u.is_active !== false)
+                          .map((u) => (
+                            <option key={u.id} value={u.id}>
+                              {u.name} ({u.hierarchy_level || u.position || u.area || u.role})
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="field-label">Rol</label>
+                      <select
+                        value={assignModal.newRole}
+                        onChange={(e) => setAssignModal((m) => ({ ...m, newRole: e.target.value }))}
+                      >
+                        {assignModal.allowedRoles.map((r) => (
+                          <option key={r} value={r}>
+                            {ROLE_LABELS[r] || r}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <button type="submit" className="btn btn-primary btn-sm" disabled={assignModal.saving}>
+                      <Plus size={13} /> Asignar
+                    </button>
+                  </form>
+
+                  <div className="table-wrap">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Evaluador</th>
+                          <th>Rol fijo</th>
+                          <th>Estado</th>
+                          <th style={{ textAlign: "right" }}>Enlace individual</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {assignModal.assignments.length === 0 ? (
+                          <tr>
+                            <td colSpan={4} style={{ textAlign: "center", color: "var(--text-muted)" }}>
+                              Aún no hay evaluadores asignados. Aplica las sugerencias o agrega uno manualmente.
+                            </td>
+                          </tr>
+                        ) : (
+                          assignModal.assignments.map((a) => (
+                            <tr key={a.id}>
+                              <td>
+                                <div style={{ fontWeight: 600 }}>{a.evaluator_name}</div>
+                                <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                                  {[a.evaluator_hierarchy_level, a.evaluator_area].filter(Boolean).join(" · ")}
+                                </div>
+                              </td>
+                              <td>
+                                <span className="badge badge-info">
+                                  {ROLE_LABELS[a.evaluator_role] || a.evaluator_role}
+                                </span>
+                              </td>
+                              <td>
+                                <span className={`badge ${a.used_at ? "badge-success" : "badge-warning"}`}>
+                                  {a.used_at ? "Respondida" : "Pendiente"}
+                                </span>
+                              </td>
+                              <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm"
+                                  style={{ marginRight: 6 }}
+                                  onClick={() => copyLink(a.link_hash)}
+                                >
+                                  <Copy size={13} /> Liga
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-sm"
+                                  style={{ marginRight: 6 }}
+                                  onClick={() =>
+                                    setQrState({
+                                      isOpen: true,
+                                      url: buildSurveyUrl(a.link_hash),
+                                      title: `${a.evaluator_name} (${ROLE_LABELS[a.evaluator_role] || a.evaluator_role})`,
+                                      subtitle: `Evaluado: ${assignModal.target?.evaluated_name}`,
+                                    })
+                                  }
+                                >
+                                  <QrCode size={13} />
+                                </button>
+                                {!a.used_at && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-danger btn-sm"
+                                    onClick={() => handleDeleteAssignment(a.id)}
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}

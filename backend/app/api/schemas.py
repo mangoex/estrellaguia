@@ -17,6 +17,7 @@ class UserOut(BaseModel):
     role: str
     area: Optional[str] = ""
     position: Optional[str] = ""
+    hierarchy_level: Optional[str] = ""
     manager_id: Optional[int] = None
     is_active: bool = True
 
@@ -34,6 +35,7 @@ class UserCreate(BaseModel):
     role: str = "evaluador"
     area: Optional[str] = ""
     position: Optional[str] = ""
+    hierarchy_level: Optional[str] = ""
     manager_id: Optional[int] = None
     is_active: bool = True
 
@@ -45,6 +47,7 @@ class UserUpdate(BaseModel):
     role: Optional[str] = None
     area: Optional[str] = None
     position: Optional[str] = None
+    hierarchy_level: Optional[str] = None
     manager_id: Optional[int] = None
     is_active: Optional[bool] = None
 
@@ -132,6 +135,15 @@ class CampaignPatch(BaseModel):
 
 class AddTargetsRequest(BaseModel):
     evaluated_user_ids: List[int]
+
+
+class AssignmentItem(BaseModel):
+    evaluator_user_id: int
+    evaluator_role: str
+
+
+class AddAssignmentsRequest(BaseModel):
+    assignments: List[AssignmentItem]
 
 
 class PublicSurveySubmit(BaseModel):

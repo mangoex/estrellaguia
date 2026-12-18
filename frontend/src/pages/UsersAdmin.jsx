@@ -12,6 +12,7 @@ const EMPTY_FORM = {
   role: "evaluador",
   area: "",
   position: "",
+  hierarchy_level: "",
   manager_id: "",
   is_active: true,
 };
@@ -57,6 +58,7 @@ export default function UsersAdmin() {
       role: u.role || "evaluador",
       area: u.area || "",
       position: u.position || "",
+      hierarchy_level: u.hierarchy_level || "",
       manager_id: u.manager_id ?? "",
       is_active: u.is_active !== false,
     });
@@ -74,6 +76,7 @@ export default function UsersAdmin() {
         role: form.role,
         area: form.area.trim() || null,
         position: form.position.trim() || null,
+        hierarchy_level: form.hierarchy_level || "",
         manager_id: form.manager_id ? Number(form.manager_id) : null,
         is_active: Boolean(form.is_active),
       };
@@ -149,6 +152,7 @@ export default function UsersAdmin() {
                     <th>Rol</th>
                     <th>Área</th>
                     <th>Puesto</th>
+                    <th>Nivel</th>
                     <th>Jefe inmediato</th>
                     <th>Estado</th>
                     <th style={{ textAlign: "right" }}>Acciones</th>
@@ -166,6 +170,7 @@ export default function UsersAdmin() {
                       </td>
                       <td>{u.area || "—"}</td>
                       <td>{u.position || "—"}</td>
+                      <td>{u.hierarchy_level || "—"}</td>
                       <td>{u.manager_id ? userById[u.manager_id]?.name || `#${u.manager_id}` : "—"}</td>
                       <td>
                         <span className={`badge ${u.is_active !== false ? "badge-success" : "badge-danger"}`}>
@@ -290,6 +295,19 @@ export default function UsersAdmin() {
 
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, alignItems: "center" }}>
                   <div>
+                    <label className="field-label">Nivel jerárquico (para pares 360°)</label>
+                    <select
+                      value={form.hierarchy_level}
+                      onChange={(e) => setForm({ ...form, hierarchy_level: e.target.value })}
+                    >
+                      <option value="">Sin nivel especificado</option>
+                      <option value="Dirección">Dirección</option>
+                      <option value="Coordinación">Coordinación</option>
+                      <option value="Especialista">Especialista</option>
+                      <option value="Operativo">Operativo</option>
+                    </select>
+                  </div>
+                  <div>
                     <label className="field-label">Jefe inmediato</label>
                     <select
                       value={form.manager_id}
@@ -305,7 +323,10 @@ export default function UsersAdmin() {
                         ))}
                     </select>
                   </div>
-                  <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 18, fontSize: 13 }}>
+                </div>
+
+                <div>
+                  <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
                     <input
                       type="checkbox"
                       checked={form.is_active}

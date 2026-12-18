@@ -33,12 +33,14 @@ export default function SurveyPublic() {
         const res = await api.get(`/api/public/survey/${linkHash}`);
         setSurvey(res.data);
         const roles = res.data?.allowed_roles || [];
-        if (roles.length === 1) {
+        if (res.data?.locked_role) {
+          setEvaluatorRole(res.data.locked_role);
+        } else if (roles.length === 1) {
           setEvaluatorRole(roles[0]);
         }
       } catch (err) {
         const status = err.response?.status;
-        if (status === 403 || status === 410 || status === 404) {
+        if (status === 403 || status === 409 || status === 410 || status === 404) {
           setClosedMessage(
             err.response?.data?.detail ||
               "Esta encuesta no está disponible o su periodo de aplicación ha concluido."
@@ -213,29 +215,58 @@ export default function SurveyPublic() {
                           Persona evaluada
                         </div>
                         <div style={{ fontSize: 17, fontWeight: 700, marginTop: 2 }}>
-                          {survey.target.name || survey.target.user_name}
+                          {survey.target.evaluated_name || survey.target.name || survey.target.user_name}
                         </div>
                         <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
-                          {[survey.target.position, survey.target.area].filter(Boolean).join(" · ")}
+                          {[
+                            survey.target.evaluated_position || survey.target.position,
+                            survey.target.evaluated_area || survey.target.area,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
                         </div>
                       </div>
                     )}
 
-                    <div>
-                      <label className="field-label">¿Cuál es tu rol en esta evaluación?</label>
-                      <div className="scale-options-grid">
-                        {(survey.allowed_roles || ["auto", "jefe", "par", "colaborador"]).map((role) => (
-                          <button
-                            key={role}
-                            type="button"
-                            className={`scale-option-btn ${evaluatorRole === role ? "scale-option-btn--selected" : ""}`}
-                            onClick={() => setEvaluatorRole(role)}
-                          >
-                            {ROLE_LABELS[role] || role}
-                          </button>
-                        ))}
+                    {survey.locked_role ? (
+                      <div
+                        style={{
+                          padding: 12,
+                          borderRadius: 10,
+                          background: "var(--bg-secondary)",
+                          border: "1px solid var(--border-subtle)",
+                          fontSize: 13,
+                        }}
+                      >
+                        {survey.assignment?.evaluator_name && (
+                          <div style={{ marginBottom: 4 }}>
+                            <strong>Evaluador:</strong> {survey.assignment.evaluator_name}
+                          </div>
+                        )}
+                        <div>
+                          <strong>Rol asignado:</strong>{" "}
+                          <span className="badge badge-info">
+                            {ROLE_LABELS[survey.locked_role] || survey.locked_role}
+                          </span>
+                        </div>
                       </div>
-                    </div>
+                    ) : (
+                      <div>
+                        <label className="field-label">¿Cuál es tu rol en esta evaluación?</label>
+                        <div className="scale-options-grid">
+                          {(survey.allowed_roles || ["auto", "jefe", "par", "colaborador"]).map((role) => (
+                            <button
+                              key={role}
+                              type="button"
+                              className={`scale-option-btn ${evaluatorRole === role ? "scale-option-btn--selected" : ""}`}
+                              onClick={() => setEvaluatorRole(role)}
+                            >
+                              {ROLE_LABELS[role] || role}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </>
                 ) : (
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>

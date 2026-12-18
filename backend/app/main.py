@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import inspect, text
 
 from app.api.endpoints import ai, auth, campaigns, organization, public, reports, templates, users
 from app.core.config import settings
@@ -12,9 +13,27 @@ from app.db.seed import seed_database
 from app.db.session import Base, SessionLocal, engine
 
 
+def _ensure_incremental_columns() -> None:
+    """Idempotently add new columns to existing SQLite tables on startup."""
+    inspector = inspect(engine)
+    existing_tables = set(inspector.get_table_names())
+    migrations = [
+        ("users", "hierarchy_level", "VARCHAR(50) DEFAULT ''"),
+        ("survey_responses", "assignment_id", "INTEGER REFERENCES evaluation_assignments(id) ON DELETE SET NULL"),
+    ]
+    with engine.begin() as conn:
+        for table, column, col_def in migrations:
+            if table not in existing_tables:
+                continue
+            cols = {c["name"] for c in inspector.get_columns(table)}
+            if column not in cols:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {col_def}"))
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
+    _ensure_incremental_columns()
     db = SessionLocal()
     try:
         seed_database(db)

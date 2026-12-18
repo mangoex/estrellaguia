@@ -42,6 +42,7 @@ def create_user(
         role=payload.role,
         area=payload.area or "",
         position=payload.position or "",
+        hierarchy_level=payload.hierarchy_level or "",
         manager_id=payload.manager_id,
         is_active=payload.is_active,
     )
